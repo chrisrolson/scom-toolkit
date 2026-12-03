@@ -76,13 +76,14 @@ $start = (Get-Date).AddDays(-$Days)
 $events = New-Object System.Collections.Generic.List[object]
 foreach ($c in $Computers) {
     try {
-        $ev = Invoke-Command -ComputerName $c -ErrorAction Stop -ArgumentList (, $EventIds), $start -ScriptBlock {
+        $ev = Invoke-Command -ComputerName $c -ErrorAction Stop -ArgumentList $EventIds, $start -ScriptBlock {
             param($ids, $since)
             Get-WinEvent -FilterHashtable @{ LogName = 'Operations Manager'; Id = $ids; StartTime = $since } -ErrorAction SilentlyContinue |
                 Select-Object TimeCreated, Id, Message
         }
+        if (-not $ev) { C ("$c : 0 events (check: Get-WinEvent -LogName 'Operations Manager' -MaxEvents 1 works on that machine)") }
         foreach ($e in $ev) { $events.Add([pscustomobject]@{ Computer = $c; Time = $e.TimeCreated; Id = $e.Id; Message = $e.Message }) }
-        C ("$c : $(@($ev).Count) events")
+        if ($ev) { C ("$c : $(@($ev).Count) events") }
     } catch { C ("$c : FAILED - $($_.Exception.Message.Split([Environment]::NewLine)[0])") }
 }
 
