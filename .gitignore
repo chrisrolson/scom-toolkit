@@ -1,0 +1,14 @@
+# Script output - never commit collected results
+*.zip
+*.evtx
+*.blg
+*.csv
+*_Results.txt
+*_SPN_Check.txt
+*_OpsMgrLogCoverage.txt
+*_ErrorLog_CaptureWindow.txt
+_Send/
+_Bundle/
+_Split/
+_Staging/
+SCOMDiag/
