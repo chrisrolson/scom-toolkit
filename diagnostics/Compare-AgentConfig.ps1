@@ -37,7 +37,7 @@ $summary | Format-Table -AutoSize
 $cfg = @{}
 foreach ($a in @($HealthyAgent, $GreyAgent)) {
     $short = ($a -split '\.')[0]
-    $comp = Get-SCOMClass -Name 'Microsoft.Windows.Computer' | Get-SCOMClassInstance | Where-Object { $_.DisplayName -eq $a } | Select-Object -First 1
+    $comp = @(Get-SCOMClass -Name 'Microsoft.Windows.Computer' | Get-SCOMClassInstance | Where-Object { $_.DisplayName -eq $a })[0]
     if (-not $comp) { L "$a : Windows Computer object not found - effective config skipped"; continue }
     $file = Join-Path $out ($short + '_EffectiveConfig.csv')
     L "$a : exporting effective configuration (can take several minutes)..."
