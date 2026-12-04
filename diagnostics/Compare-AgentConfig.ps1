@@ -2,15 +2,32 @@
 #  Compare-AgentConfig.ps1 - healthy vs grey agent: effective config (overrides),
 #  management packs the agent actually holds, and full Operations Manager logs.
 #  READ-ONLY. Paste into an elevated Operations Manager Shell on a management server,
-#  or run as a script. Edit the four lines below first.
+#  or run as a script. It asks for the agent names when it starts.
 # ============================================================================
-$HealthyAgent = 'healthy-agent.corp.contoso.com'    # FQDN as shown in the SCOM console
-$GreyAgent    = 'grey-agent.corp.contoso.com'       # FQDN as shown in the SCOM console
-$LogServers   = @('server-to-export.corp.contoso.com')   # full Operations Manager log export; add more with commas
-$OutRoot      = 'C:\Temp\SCOMDiag'
-# ============================================================================
+$OutRoot = 'C:\Temp\SCOMDiag'
 
 Import-Module OperationsManager -ErrorAction Stop
+$allAgents = @(Get-SCOMAgent)
+function Ask-Agent([string]$prompt) {
+    while ($true) {
+        $n = (Read-Host $prompt).Trim()
+        if (-not $n) { continue }
+        $m = @($allAgents | Where-Object { $_.DisplayName -eq $n -or $_.DisplayName -like "$n.*" })
+        if ($m.Count -eq 1) { Write-Host ('  -> ' + $m[0].DisplayName + '  (MS: ' + $m[0].PrimaryManagementServerName + ')'); return $m[0].DisplayName }
+        if ($m.Count -gt 1) { Write-Host ('  More than one match: ' + (($m | ForEach-Object DisplayName) -join ', ') + '. Type the full name.') }
+        else { Write-Host '  Not found as a SCOM agent. Check the name and try again.' }
+    }
+}
+$HealthyAgent = Ask-Agent 'Healthy agent (short name or FQDN)'
+$GreyAgent    = Ask-Agent 'Grey agent (short name or FQDN)'
+$extra = (Read-Host 'Extra servers for full Operations Manager log export (comma-separated, Enter for none)').Trim()
+$LogServers = @($GreyAgent) + @($extra -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+Write-Host ''
+Write-Host "Healthy: $HealthyAgent"
+Write-Host "Grey   : $GreyAgent"
+Write-Host ('Logs   : ' + ($LogServers -join ', ') + ' (plus both agents)')
+if ((Read-Host 'Run? (Y/N)') -notmatch '^[Yy]') { Write-Host 'Cancelled.'; return }
+
 $out = Join-Path $OutRoot ('AgentCompare_' + (Get-Date -Format 'yyyyMMdd_HHmm'))
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $runLog = Join-Path $out 'RunLog.txt'
