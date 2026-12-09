@@ -15,7 +15,8 @@
     .\Get-ProcessLaunches.ps1 -ComputerName ms01.corp.contoso.com -Start '2026-12-08 08:04' -Minutes 8
 
   Output (C:\Temp\SCOMDiag\ProcessLaunches_<server>_<yyyyMMdd_HHmm>\):
-    Launches.csv    every process start: time, source, process, parent, command line, user
+    Launches.csv    every process start: time, source, process, parent, the account it runs as
+                    (RunAs), the account that started it (CreatedBy), command line
     Summary.txt     audit status, Security log reach, launches per process
 #>
 param(
@@ -48,7 +49,8 @@ $collect = {
                 Process = $d.NewProcessName
                 Parent  = $d.ParentProcessName
                 Cmd     = $d.CommandLine
-                User    = ('{0}\{1}' -f $d.SubjectDomainName, $d.SubjectUserName)
+                RunAs   = $(if ($d.TargetUserName -and $d.TargetUserName -ne '-') { '{0}\{1}' -f $d.TargetDomainName, $d.TargetUserName } else { '' })
+                CreatedBy = ('{0}\{1}' -f $d.SubjectDomainName, $d.SubjectUserName)
             }
         }
         $sysmon = $false
@@ -59,7 +61,7 @@ $collect = {
                 foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
                 $rows += [pscustomobject]@{
                     Time = $e.TimeCreated; Source = 'Sysmon 1'; Process = $d.Image; Parent = $d.ParentImage
-                    Cmd = $d.CommandLine; User = $d.User
+                    Cmd = $d.CommandLine; RunAs = $d.User; CreatedBy = $d.ParentUser
                 }
             }
         }
@@ -81,7 +83,7 @@ if (-not $r) {
 }
 
 $rows = @($r.Rows | Sort-Object Time)
-$rows | Select-Object @{n='Time';e={$_.Time.ToString('yyyy-MM-dd HH:mm:ss')}}, Source, Process, Parent, Cmd, User |
+$rows | Select-Object @{n='Time';e={$_.Time.ToString('yyyy-MM-dd HH:mm:ss')}}, Source, Process, Parent, RunAs, CreatedBy, Cmd |
     Export-Csv (Join-Path $out 'Launches.csv') -NoTypeInformation
 
 $summary = @(
@@ -106,6 +108,6 @@ if ($rows.Count -eq 0 -and $r.Audit -notmatch 'Success') {
 Write-Host ''
 if ($rows) {
     $rows | Format-Table @{n='Time';e={$_.Time.ToString('HH:mm:ss')}},
-        @{n='Process';e={ if ($_.Process) { Split-Path $_.Process -Leaf } }}, @{n='Parent';e={ if ($_.Parent) { Split-Path $_.Parent -Leaf } }}, Cmd -AutoSize -Wrap
+        @{n='Process';e={ if ($_.Process) { Split-Path $_.Process -Leaf } }}, @{n='Parent';e={ if ($_.Parent) { Split-Path $_.Parent -Leaf } }}, RunAs, Cmd -AutoSize -Wrap
 }
 Write-Host "Output: $out"
