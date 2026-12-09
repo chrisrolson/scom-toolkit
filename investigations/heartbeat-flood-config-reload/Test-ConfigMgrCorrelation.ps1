@@ -61,10 +61,10 @@ $collect = {
                ForEach-Object TimeCreated | Sort-Object)
     $opsHour = @{}
     foreach ($t in $times) { $k = $t.ToString('yyyy-MM-dd HH'); $opsHour[$k] = 1 + $opsHour[$k] }
-    $gaps = New-Object System.Collections.Generic.List[object]
+    $gaps = @()
     for ($i = 1; $i -lt $times.Count; $i++) {
         $d = ($times[$i] - $times[$i - 1]).TotalSeconds
-        if ($d -gt $GapSeconds) { $gaps.Add([pscustomobject]@{ Start = $times[$i - 1]; End = $times[$i]; Seconds = [int]$d }) }
+        if ($d -gt $GapSeconds) { $gaps += [pscustomobject]@{ Start = $times[$i - 1]; End = $times[$i]; Seconds = [int]$d } }
     }
     $pool = @(Get-WinEvent -FilterHashtable @{ LogName = 'Operations Manager'; StartTime = $Since; Id = 15002, 15004 } |
               ForEach-Object { [pscustomobject]@{ Time = $_.TimeCreated; Id = $_.Id } })
@@ -118,7 +118,7 @@ $collect = {
         EventCount = $times.Count
         FirstEvent = if ($times.Count) { $times[0] } else { $null }
         OpsHour   = @($opsHour.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Hour = $_.Key; Count = $_.Value } })
-        Gaps      = @($gaps)
+        Gaps      = $gaps
         Pool      = $pool
         Minute    = @($minute.GetEnumerator() | ForEach-Object { $p = $_.Key -split '\|'; [pscustomobject]@{ Comp = $p[0]; Minute = $p[1]; Count = $_.Value } })
         CiInGap   = @($ciInGap.GetEnumerator() | ForEach-Object { $p = $_.Key -split '\|', 2; [pscustomobject]@{ Gap = [int]$p[0]; CI = $p[1]; Count = $_.Value } })
