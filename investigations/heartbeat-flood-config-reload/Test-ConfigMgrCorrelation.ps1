@@ -3,7 +3,8 @@
   For each silence in the Operations Manager log, compares how much the ConfigMgr client
   logged around it with how much it logs on average, lists the configuration items it was
   working on, and shows which compliance baselines last evaluated in that window.
-  READ-ONLY. Run elevated from any box with WinRM to the target server.
+  READ-ONLY. Run elevated on the target server itself (runs locally), or from any box
+  with WinRM to it.
 
   How it decides:
     - Silence = no Operations Manager event for more than -GapSeconds (default 120).
@@ -49,9 +50,10 @@ $out = Join-Path $OutRoot ('ConfigMgrCorrelation_' + $short + '_' + (Get-Date -F
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 Write-Host "Reading $ComputerName since $since (Operations Manager log can take a few minutes)..."
 
-$r = Invoke-Command -ComputerName $ComputerName -ArgumentList $since, $GapSeconds, $PadMinutes, $Components -ScriptBlock {
+$collect = {
     param($Since, $GapSeconds, $Pad, $CompRx)
     $ErrorActionPreference = 'SilentlyContinue'
+    try {
     $inv = [Globalization.CultureInfo]::InvariantCulture
 
     # ---- Operations Manager: silences and events per hour ----
@@ -125,8 +127,27 @@ $r = Invoke-Command -ComputerName $ComputerName -ArgumentList $since, $GapSecond
         Baselines = $baselines
         Schedules = $sched
     }
+    } catch {
+        [pscustomobject]@{ Error = ('{0} (script block line {1})' -f $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber) }
+    }
 }
-if (-not $r) { Write-Host "Could not run on $ComputerName (WinRM?)."; return }
+
+# Run locally when the target is this server (no WinRM needed), otherwise remotely
+$argList = @($since, $GapSeconds, $PadMinutes, $Components)
+$isLocal = $ComputerName -in @('localhost', '.', $env:COMPUTERNAME) -or $ComputerName -like "$env:COMPUTERNAME.*"
+$rerr = $null
+if ($isLocal) {
+    Write-Host 'Target is this server: running locally.'
+    $r = & $collect @argList
+} else {
+    $r = Invoke-Command -ComputerName $ComputerName -ArgumentList $argList -ScriptBlock $collect -ErrorVariable rerr
+}
+if ($r -and $r.Error) { Write-Host "Collection failed: $($r.Error)" -ForegroundColor Red; return }
+if (-not $r) {
+    Write-Host "No result from $ComputerName." -ForegroundColor Red
+    if ($rerr) { $rerr | ForEach-Object { Write-Host $_ -ForegroundColor Red } }
+    return
+}
 if (-not $r.HaveCcm) { Write-Host 'No ConfigMgr client on this server (C:\Windows\CCM\Logs not found).' }
 
 # ---- Index ConfigMgr lines per component per minute ----
