@@ -75,6 +75,14 @@ For turning a pile of collected results into something to review or send to a su
 
 Expected layout under `-Root`: one subfolder per server, holding that server's `C:\Temp\SCOMDiag` output.
 
+## investigations/
+
+One folder per problem, with a README describing what was found and scripts to run in order. All read-only.
+
+| Folder | Problem |
+|---|---|
+| `heartbeat-flood-config-reload/` | A management server drops at the same time every morning and floods Health Service Heartbeat Failure alerts. Traced to an hourly config reload (an unsealed overrides MP re-delivered every hour) followed by pool quorum loss. Scripts time each reload, merge event timelines across servers, snapshot pool membership and service start times, and catch whatever rewrites the MP. |
+
 ## Gotchas learned the hard way
 
 - **Grey and Not Monitored are different.** Grey means the HealthService instance has `IsAvailable = False`. Not Monitored means the health state is Uninitialized. Select grey agents with `Get-SCOMClass Microsoft.SystemCenter.HealthService | Get-SCOMClassInstance`, not `Get-SCOMAgent`.
@@ -83,3 +91,4 @@ Expected layout under `-Root`: one subfolder per server, holding that server's `
 - **No SQL SPN means NTLM.** `setspn -Q MSSQLSvc/<host>*` returning nothing means Kerberos to that SQL server isn't possible, and every connection falls back to NTLM.
 - **`Split-Path -LeafBase` doesn't exist in Windows PowerShell 5.1.** Use `[IO.Path]::GetFileNameWithoutExtension()`.
 - **Maintenance schedules:** `Get-SCOMMaintenanceSchedule` takes `-ID`, and recurrence fields often come back blank on export. Hence the placeholder approach.
+- **Heartbeat alerts before quorum loss.** If Health Service Heartbeat Failure alerts fire before 15002/15004, the pool losing quorum didn't start the outage; the management server stalled first. Check how long its config reloads take (21025 → 1210).
