@@ -20,6 +20,15 @@ A SCOM 2025 management group with two management servers (MS1, MS2) and an OpsDB
 - The daily time creeps by ~40 seconds a day, which fits a timer counted from a service start rather than a clock-time schedule.
 - Pool membership is correct: both management servers, no gateways. Each pool has 3 voters (2 members + the OpsDB observer), so MS1 needs 2 of 3 to keep its lease.
 
+### Update after running the scripts
+
+- **The reload isn't slow.** No reload on either server took over 60 seconds (MS1 max 41s, MS2 max 52s), including 08:05. The working theory above is wrong about the reload being the stall.
+- **Only the Health Service on MS1 goes quiet, not Windows.** MS1's Operations Manager log is silent for about 4 minutes each morning (day 1: 08:05:57–08:09:50, day 2: 08:08:56–08:12:56), but its System log keeps writing, and the Health Service process ID is unchanged.
+- **MS2 takes over during the silence.** It logs a burst of Data Warehouse sync workflows, 15003 ("availability of one or more members of the pool has changed"), and group calculation rules starting. MS1 logs 15004 later, after it comes back and finds its lease gone.
+- **Agent load isn't the cause.** MS1 logs ~430 file transfers (2110) every hour, because every agent re-downloads the overrides MP. The 08:00 hours are higher (743 and 661), but a 13:00 hour (637) and a 14:00 hour (1,623) had no drop. The extra transfers at 08:00 come after the silence: agents catching up.
+- **Something else runs on MS1 at that time.** The System log shows the Network Setup Service trigger-starting at 08:08:08 on both days (to the second, so clock-scheduled; it starts when something queries network adapter configuration, typical of an inventory scan), and Microsoft Policy Platform services starting at 08:09:06. Leading suspects: a security or management agent's scheduled assessment or scan (vulnerability scanner agent or network scan hitting 5723/5724, EDR scheduled scan, ConfigMgr inventory or compliance evaluation).
+- **Side issues found:** event 100, `GetOpsMgrDBPercentFreeSpace.ps1` fails with "VIEW SERVER PERFORMANCE STATE" (the workflow's account lacks that SQL 2022 permission on the OpsDB server). About 250–290 20000 events an hour (devices not in this management group trying to connect).
+
 ## Scripts, in the order to run them
 
 All read-only. Run on a management server, elevated, unless noted.
@@ -30,6 +39,7 @@ All read-only. Run on a management server, elevated, unless noted.
 | `Get-ConfigReloadTimeline.ps1` | **The key test.** How long does each hourly reload take (21025 → 1210)? If 08:05 takes minutes and other hours take seconds, the reload is the cause. Also lists every MP downloaded and every pool lease event. |
 | `Get-MSEventWindow.ps1` | What did each server log between 08:00 and 08:25? Shows Operations Manager log gaps (a stalled Health Service goes quiet). Run it for both days and compare. Add the OpsDB SQL server with `-Computers`. |
 | `Get-PoolSnapshot.ps1` | Are both pool members actually running and available (not grey)? When did HealthService, cshost and the SDK service last start? A start time near 08:05 explains the daily timing. |
+| `Find-WindowActivity.ps1` | What else ran on the server during the silence? Scheduled tasks that ran in the window or have a daily trigger in it, ConfigMgr client log activity, Defender events, and Rapid7 / iboss (or any folder you add) log lines timestamped inside the window. Run with `-ComputerName <ms1> -Start '<date> 08:00'` for each day. |
 | `Watch-MPWriter.ps1` | What rewrites the overrides MP every hour? Start it at :00 with `-ManagementPack Microsoft.SQLServer.Overrides`. It exports the MP, diffs it when it changes and lists the SDK clients connected just before the change. |
 
 Suggested first run:
@@ -40,6 +50,8 @@ Suggested first run:
 .\Get-MSEventWindow.ps1 -Start '<today> 08:00'
 .\Get-MSEventWindow.ps1 -Start '<yesterday> 07:59'
 .\Get-PoolSnapshot.ps1
+.\Find-WindowActivity.ps1 -ComputerName <ms1> -Start '<today> 08:00'
+.\Find-WindowActivity.ps1 -ComputerName <ms1> -Start '<yesterday> 08:00'
 # at hh:00, ahead of the next :05 reload:
 .\Watch-MPWriter.ps1 -ManagementPack Microsoft.SQLServer.Overrides
 ```
@@ -61,6 +73,14 @@ index=<perfmon_index> host IN (<ms1>, <ms2>, <opsdb_sql>)
   earliest="<MM/DD/YYYY>:08:00:00" latest="<MM/DD/YYYY>:08:25:00"
   (object=Processor OR object=Memory OR object=LogicalDisk OR object="Health Service*")
 | timechart span=30s avg(Value) by host
+```
+
+Which process was busy on MS1 during the silence (look for a security agent, `HealthService` or `MonitoringHost` climbing):
+
+```
+index=<perfmon_index> host=<ms1> object=Process counter="% Processor Time"
+  earliest="<MM/DD/YYYY>:08:00:00" latest="<MM/DD/YYYY>:08:20:00"
+| timechart span=30s avg(Value) by instance limit=10 useother=f
 ```
 
 Split by `counter` once a host stands out. A CPU or memory spike on MS1 means the reload itself is heavy. Disk latency on the SQL server means the reload is waiting on the OpsDB. A gap in MS1's data means it hung.
