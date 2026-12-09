@@ -27,7 +27,8 @@ A SCOM 2025 management group with two management servers (MS1, MS2) and an OpsDB
 - **MS2 takes over during the silence.** It logs a burst of Data Warehouse sync workflows, 15003 ("availability of one or more members of the pool has changed"), and group calculation rules starting. MS1 logs 15004 later, after it comes back and finds its lease gone.
 - **Agent load isn't the cause.** MS1 logs ~430 file transfers (2110) every hour, because every agent re-downloads the overrides MP. The 08:00 hours are higher (743 and 661), but a 13:00 hour (637) and a 14:00 hour (1,623) had no drop. The extra transfers at 08:00 come after the silence: agents catching up.
 - **Something else runs on MS1 at that time.** The System log shows the Network Setup Service trigger-starting at 08:08:08 on both days (to the second, so clock-scheduled; it starts when something queries network adapter configuration, typical of an inventory scan), and Microsoft Policy Platform services starting at 08:09:06. Leading suspects: a security or management agent's scheduled assessment or scan (vulnerability scanner agent or network scan hitting 5723/5724, EDR scheduled scan, ConfigMgr inventory or compliance evaluation).
-- **ConfigMgr compliance activity lines up with day 2's silence.** On MS1, the Health Service went silent at 08:08:56, the Policy Platform services started at 08:09:06, and CIDownloader.log filled and rolled over at 08:09:13 after writing nothing for hours; PolicyEvaluator was also busy. No scheduled tasks, Defender events or Rapid7/iboss log lines matched the window. `Test-ConfigMgrCorrelation.ps1` checks whether this holds across days.
+- **ConfigMgr is ruled out.** Day 2's silence overlapped a CIDownloader burst, but `Test-ConfigMgrCorrelation.ps1` (ConfigMgr logs reaching back several days) showed zero ConfigMgr activity during day 1's silence, a ratio of only 2 on day 2, and configuration item IDs for a required application deployment, not a baseline. No baseline evaluated in either window, and the busiest ConfigMgr hours had no silences. Scheduled tasks, Defender and Rapid7/iboss logs also showed nothing in the window.
+- **Still unexplained: the Network Setup Service starts at 08:08:08 on both days.** Something queries network configuration at the same clock time each morning. `Get-ProcessLaunches.ps1` (Security 4688 / Sysmon 1) or an EDR process search for 08:04–08:10 on both days should show what.
 - **Side issues found:** event 100, `GetOpsMgrDBPercentFreeSpace.ps1` fails with "VIEW SERVER PERFORMANCE STATE" (the workflow's account lacks that SQL 2022 permission on the OpsDB server). About 250–290 20000 events an hour (devices not in this management group trying to connect).
 
 ## Scripts, in the order to run them
@@ -42,6 +43,7 @@ All read-only. Run on a management server, elevated, unless noted.
 | `Get-PoolSnapshot.ps1` | Are both pool members actually running and available (not grey)? When did HealthService, cshost and the SDK service last start? A start time near 08:05 explains the daily timing. |
 | `Find-WindowActivity.ps1` | What else ran on the server during the silence? Scheduled tasks that ran in the window or have a daily trigger in it, ConfigMgr client log activity, Defender events, and Rapid7 / iboss (or any folder you add) log lines timestamped inside the window. Run with `-ComputerName <ms1> -Start '<date> 08:00'` for each day. |
 | `Test-ConfigMgrCorrelation.ps1` | **Proves or rules out ConfigMgr.** For every Health Service silence, compares ConfigMgr client log activity around it with its average (a ratio), lists the configuration item IDs it was working on, and shows which compliance baselines last evaluated in that window, plus baseline schedules from client policy. Run with `-ComputerName <ms1> -Days 2`. |
+| `Get-ProcessLaunches.ps1` | Which processes started in the window, with parent and command line (Security 4688, plus Sysmon 1 if installed)? Also reports whether process-creation auditing is on and how far back the Security log reaches, so an empty result means something. Run on MS1 with `-Start '<date> 08:04'` for each day. |
 | `Watch-MPWriter.ps1` | What rewrites the overrides MP every hour? Start it at :00 with `-ManagementPack Microsoft.SQLServer.Overrides`. It exports the MP, diffs it when it changes and lists the SDK clients connected just before the change. |
 
 Suggested first run:
@@ -55,6 +57,7 @@ Suggested first run:
 .\Find-WindowActivity.ps1 -ComputerName <ms1> -Start '<today> 08:00'
 .\Find-WindowActivity.ps1 -ComputerName <ms1> -Start '<yesterday> 08:00'
 .\Test-ConfigMgrCorrelation.ps1 -ComputerName <ms1> -Days 2
+.\Get-ProcessLaunches.ps1 -ComputerName <ms1> -Start '<today> 08:04'
 # at hh:00, ahead of the next :05 reload:
 .\Watch-MPWriter.ps1 -ManagementPack Microsoft.SQLServer.Overrides
 ```
