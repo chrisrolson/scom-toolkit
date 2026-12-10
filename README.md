@@ -16,7 +16,7 @@ All environment-specific names have been removed. Server names, management group
 
 - **Read the script first.** Each one starts with a header describing what it does, where to run it and what it writes.
 - **Use `-DryRun` where it exists.** Every script that changes something has one.
-- **Change-making scripts:** `Remove-OldMG.ps1`, `Remove-OldMGAgents.ps1`, the `Import-*` scripts, `Set-UserRoleViews.ps1`, `Fix-MPReferences.ps1` (writes new files only) and `Find-RetiredMGConfig.ps1 -Remove`. Everything in `diagnostics/` and `packaging/` is read-only on the systems it inspects.
+- **Change-making scripts:** `Remove-OldMG.ps1`, `Remove-OldMGAgents.ps1`, the `Import-*` scripts, `Set-UserRoleViews.ps1`, `Fix-MPReferences.ps1` (writes new files only), `Find-RetiredMGConfig.ps1 -Remove`, and `investigations/heartbeat-flood-config-reload/Suspend-AllNotifications.ps1` / `Resume-AllNotifications.ps1`. Everything in `diagnostics/` and `packaging/` is read-only on the systems it inspects.
 - **Output is not committed.** `.gitignore` excludes results, logs and zips. Keep it that way, because collected results contain real server and account names.
 
 ## migration/
@@ -77,7 +77,7 @@ Expected layout under `-Root`: one subfolder per server, holding that server's `
 
 ## investigations/
 
-One folder per problem, with a README describing what was found and scripts to run in order. All read-only.
+One folder per problem, with a README describing what was found and scripts to run in order. Read-only unless the folder README says otherwise.
 
 | Folder | Problem |
 |---|---|

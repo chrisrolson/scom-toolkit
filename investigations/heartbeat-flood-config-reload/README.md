@@ -33,7 +33,7 @@ A SCOM 2025 management group with two management servers (MS1, MS2) and an OpsDB
 
 ## Scripts, in the order to run them
 
-All read-only. Run on a management server, elevated, unless noted.
+All read-only except `Suspend-AllNotifications.ps1` and `Resume-AllNotifications.ps1`. Run on a management server, elevated, unless noted.
 
 | Script | Question it answers |
 |---|---|
@@ -45,6 +45,8 @@ All read-only. Run on a management server, elevated, unless noted.
 | `Test-ConfigMgrCorrelation.ps1` | **Proves or rules out ConfigMgr.** For every Health Service silence, compares ConfigMgr client log activity around it with its average (a ratio), lists the configuration item IDs it was working on, and shows which compliance baselines last evaluated in that window, plus baseline schedules from client policy. Run with `-ComputerName <ms1> -Days 2`. |
 | `Get-ProcessLaunches.ps1` | Which processes started in the window, with parent and command line (Security 4688, plus Sysmon 1 if installed)? Also reports whether process-creation auditing is on and how far back the Security log reaches, so an empty result means something. Run on MS1 with `-Start '<date> 08:04'` for each day. |
 | `Find-HeartbeatSubscriptions.ps1` | Which enabled notification subscriptions could email heartbeat failure alerts? Lists those that reference the heartbeat alert or monitors, and those not limited to any group, class or object (they match every alert). Saves their IDs to a file you can edit and use to mute them for the morning window and re-enable afterwards. |
+| `Suspend-AllNotifications.ps1` | **Changes SCOM** (`-DryRun` first). Turns off every enabled notification subscription for a noisy window, after saving the list. `-Keep '<regex>'` leaves matching subscriptions running throughout. Refuses to run twice without a resume in between. Alerts are still raised; only notifications stop. |
+| `Resume-AllNotifications.ps1` | **Changes SCOM** (`-DryRun` first). Turns back on exactly what `Suspend-AllNotifications.ps1` turned off, so subscriptions that were already disabled stay disabled. |
 | `Watch-MPWriter.ps1` | What rewrites the overrides MP every hour? Start it at :00 with `-ManagementPack Microsoft.SQLServer.Overrides`. It exports the MP, diffs it when it changes and lists the SDK clients connected just before the change. |
 
 Suggested first run:
