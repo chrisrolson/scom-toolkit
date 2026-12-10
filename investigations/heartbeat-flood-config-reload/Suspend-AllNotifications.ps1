@@ -12,11 +12,14 @@
       because a second run would save a shorter list and strand the first batch.
     - -Keep is a regex of display names to leave running throughout (e.g. public safety).
       Those are never touched.
+    - -Only is a regex of display names to suspend; nothing else is touched. Use it to test
+      the suspend/resume cycle on one subscription before doing them all.
 
   Examples:
     .\Suspend-AllNotifications.ps1 -DryRun
     .\Suspend-AllNotifications.ps1
     .\Suspend-AllNotifications.ps1 -Keep 'CAD|911|NCIC|Rave'
+    .\Suspend-AllNotifications.ps1 -Only '^Veritas Support Event Subscription$'   # test on one
 
   Output (<StateDir>, default C:\Temp\SCOMDiag\NotificationSuspend\):
     Current.csv                 subscriptions turned off by this run (read by Resume)
@@ -25,6 +28,7 @@
 #>
 param(
     [string]$Keep,
+    [string]$Only,
     [string]$StateDir = 'C:\Temp\SCOMDiag\NotificationSuspend',
     [switch]$DryRun
 )
@@ -41,6 +45,11 @@ if (Test-Path $current) {
 }
 
 $enabled = @(Get-SCOMNotificationSubscription | Where-Object Enabled)
+if ($Only) {
+    $enabled = @($enabled | Where-Object { $_.DisplayName -match $Only })
+    if ($enabled.Count -eq 0) { Write-Host "No enabled subscription matches -Only '$Only'." -ForegroundColor Red; return }
+    Write-Host "-Only '$Only' matches $($enabled.Count) enabled subscription(s); nothing else will be touched."
+}
 if ($Keep) {
     $kept = @($enabled | Where-Object { $_.DisplayName -match $Keep })
     $off  = @($enabled | Where-Object { $_.DisplayName -notmatch $Keep })
@@ -70,6 +79,11 @@ foreach ($s in $off) {
 
 $stillOn = @(Get-SCOMNotificationSubscription | Where-Object Enabled).Count
 Write-Host ''
-Write-Host ("Turned off {0} of {1}. Enabled now: {2} (should equal the {3} kept)." -f ($off.Count - $failed.Count), $off.Count, $stillOn, $kept.Count) -ForegroundColor Green
+if ($Only) {
+    Write-Host ("Turned off {0} of {1}. Enabled subscriptions now: {2}." -f ($off.Count - $failed.Count), $off.Count, $stillOn) -ForegroundColor Green
+    $off | ForEach-Object { $c = Get-SCOMNotificationSubscription -Id $_.Id; Write-Host ("  {0}: Enabled = {1}" -f $c.DisplayName, $c.Enabled) }
+} else {
+    Write-Host ("Turned off {0} of {1}. Enabled now: {2} (should equal the {3} kept)." -f ($off.Count - $failed.Count), $off.Count, $stillOn, $kept.Count) -ForegroundColor Green
+}
 Write-Host "Saved list: $current"
 Write-Host 'To turn them back on: .\Resume-AllNotifications.ps1'
