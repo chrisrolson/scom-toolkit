@@ -33,7 +33,7 @@ A SCOM 2025 management group with two management servers (MS1, MS2) and an OpsDB
 
 ## Scripts, in the order to run them
 
-All read-only except `Suspend-AllNotifications.ps1` and `Resume-AllNotifications.ps1`. Run on a management server, elevated, unless noted.
+All read-only except `Suspend-AllNotifications.ps1`, `Resume-AllNotifications.ps1` and the `scheduled\` task scripts. Run on a management server, elevated, unless noted.
 
 | Script | Question it answers |
 |---|---|
@@ -47,6 +47,7 @@ All read-only except `Suspend-AllNotifications.ps1` and `Resume-AllNotifications
 | `Find-HeartbeatSubscriptions.ps1` | Which enabled notification subscriptions could email heartbeat failure alerts? Lists those that reference the heartbeat alert or monitors, and those not limited to any group, class or object (they match every alert). Saves their IDs to a file you can edit and use to mute them for the morning window and re-enable afterwards. |
 | `Suspend-AllNotifications.ps1` | **Changes SCOM** (`-DryRun` first). Turns off every enabled notification subscription for a noisy window, after saving the list. `-Keep '<regex>'` leaves matching subscriptions running throughout; `-Only '<regex>'` suspends just the matching ones (test the cycle on one first). Refuses to run twice without a resume in between. Alerts are still raised; only notifications stop. |
 | `Resume-AllNotifications.ps1` | **Changes SCOM** (`-DryRun` first). Turns back on exactly what `Suspend-AllNotifications.ps1` turned off, so subscriptions that were already disabled stay disabled. |
+| `scheduled\Register-NotificationWindow.ps1` | **Changes this server** (creates scheduled tasks; `-DryRun` first). For unattended mornings: on each day in `-Days`, suspends notifications at 07:50 (`-Keep` regex left running), resumes at 09:00 / 09:20 / 12:00 (extra runs are harmless), and at 09:35 runs `scheduled\Run-Capture.ps1` to save process launches, the event window, heartbeat alerts and pool events before the logs roll over. `-Show` lists the tasks, `-Unregister` removes them. Runs as an account in the SCOM Operations Manager Administrators role. Wrappers: `Run-Suspend.ps1`, `Run-Resume.ps1`, `Run-Capture.ps1` (each logs to `C:\Temp\SCOMDiag`). |
 | `Watch-MPWriter.ps1` | What rewrites the overrides MP every hour? Start it at :00 with `-ManagementPack Microsoft.SQLServer.Overrides`. It exports the MP, diffs it when it changes and lists the SDK clients connected just before the change. |
 
 Suggested first run:
